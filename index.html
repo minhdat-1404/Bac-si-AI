@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI AGRICULTURE | Bác sĩ AI cho cây trồng</title>
+<style>
+:root{--bg:#071a12;--panel:#102d20;--panel2:#153b29;--green:#32d583;--mint:#a7f3c5;--text:#f2fff7;--muted:#b7d5c2;--line:#286447;--red:#ff8e8e}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#123c28 0,#071a12 48%);font-family:Arial,sans-serif;color:var(--text);min-height:100vh}
+header{text-align:center;padding:30px 16px 22px;border-bottom:1px solid var(--line)}
+.logo{font-size:13px;letter-spacing:3px;color:var(--mint);font-weight:bold}
+h1{margin:9px 0;color:var(--green);font-size:clamp(27px,6vw,40px)}
+header p{color:var(--muted);margin:0}
+main{max-width:850px;margin:24px auto;padding:0 15px 40px}
+.card{background:linear-gradient(145deg,#123624,#0d281c);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 12px 35px #0003}
+h2{font-size:19px;margin:0 0 14px;color:var(--mint)}
+.hint{color:var(--muted);font-size:14px;line-height:1.6}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px}
+button,.file-label{border:0;border-radius:11px;padding:14px 16px;font-weight:bold;font-size:15px;cursor:pointer;text-align:center}
+.primary,.file-label{background:var(--green);color:#062014}
+.secondary{background:#245a40;color:white}
+.analyze{width:100%;margin-top:14px;background:#b6f36b;color:#14260d}
+button:disabled{opacity:.5;cursor:not-allowed}
+input[type=file]{display:none}
+#preview{display:none;width:100%;max-height:420px;object-fit:contain;background:#06150e;border-radius:12px;margin-top:15px}
+#camera{display:none;width:100%;max-height:420px;object-fit:cover;border-radius:12px;margin-top:14px;background:#06150e}
+.status{padding:12px;border-radius:10px;background:#092318;color:var(--mint);line-height:1.5}
+.error{color:var(--red);white-space:pre-wrap}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:14px 0}
+.metric{background:#0a2418;border:1px solid var(--line);border-radius:12px;padding:14px}
+.metric small{display:block;color:var(--muted);margin-bottom:7px}
+.metric strong{font-size:18px;color:var(--mint)}
+.disease{border:1px solid var(--line);background:#0a2418;border-radius:12px;padding:15px;margin:12px 0;line-height:1.65}
+.disease h3{margin:0 0 7px;color:#c4ff9b}
+footer{text-align:center;color:#88ad97;font-size:12px;padding:20px}
+@media(max-width:480px){.card{padding:16px}button,.file-label{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">SMART FARMING • AI VISION</div>
+  <h1>🌿 AI AGRICULTURE</h1>
+  <p>Bác sĩ AI hỗ trợ kiểm tra sức khỏe cây trồng</p>
+</header>
+<main>
+  <section class="card">
+    <h2>📷 1. Chụp ảnh hoặc tải ảnh lá cây</h2>
+    <p class="hint">Chụp rõ một lá cây, ưu tiên vùng có dấu hiệu bất thường. Ảnh đủ sáng và không bị mờ sẽ giúp AI phân tích tốt hơn.</p>
+    <video id="camera" autoplay playsinline></video>
+    <img id="preview" alt="Ảnh lá cây đã chọn">
+    <div class="actions">
+      <button class="secondary" id="openCamera">Mở camera</button>
+      <button class="secondary" id="takePhoto" disabled>Chụp ảnh</button>
+      <label class="file-label" for="fileInput">Chọn ảnh từ thiết bị</label>
+      <input id="fileInput" type="file" accept="image/*">
+    </div>
+    <button class="analyze" id="analyze" disabled>🔍 PHÂN TÍCH BẰNG AI</button>
+  </section>
+
+  <section class="card">
+    <h2>🤖 2. Kết quả phân tích</h2>
+    <div id="status" class="status">Đang chờ bạn chụp hoặc chọn ảnh lá cây.</div>
+    <div id="results" hidden>
+      <div class="result-grid">
+        <div class="metric"><small>Loại cây dự đoán</small><strong id="plant">—</strong></div>
+        <div class="metric"><small>Tình trạng</small><strong id="health">—</strong></div>
+        <div class="metric"><small>Độ tin cậy sức khỏe</small><strong id="healthProbability">—</strong></div>
+      </div>
+      <h2>🧪 Vấn đề AI phát hiện</h2>
+      <div id="diseases"></div>
+      <p class="hint" id="note"></p>
+    </div>
+  </section>
+</main>
+<footer>AI AGRICULTURE • Kết quả nhận diện mang tính tham khảo, không thay thế kiểm tra của chuyên gia nông nghiệp.</footer>
+
+<script>
+const camera = document.getElementById('camera');
+const preview = document.getElementById('preview');
+const fileInput = document.getElementById('fileInput');
+const analyzeButton = document.getElementById('analyze');
+const takePhotoButton = document.getElementById('takePhoto');
+const statusBox = document.getElementById('status');
+let selectedFile = null;
+let cameraStream = null;
+
+function setImage(file) {
+  selectedFile = file;
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = 'block';
+  analyzeButton.disabled = false;
+  statusBox.textContent = 'Đã nhận ảnh. Nhấn “Phân tích bằng AI” để gửi ảnh.';
+  document.getElementById('results').hidden = true;
+}
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    statusBox.textContent = 'Tệp đã chọn không phải ảnh.';
+    return;
+  }
+  setImage(file);
+});
+
+document.getElementById('openCamera').addEventListener('click', async () => {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } }, audio: false
+    });
+    camera.srcObject = cameraStream;
+    camera.style.display = 'block';
+    takePhotoButton.disabled = false;
+    statusBox.textContent = 'Camera đã mở. Đưa lá cây vào khung hình rồi chụp.';
+  } catch (err) {
+    statusBox.textContent = 'Không mở được camera. Hãy cấp quyền camera hoặc dùng nút chọn ảnh.';
+  }
+});
+
+takePhotoButton.addEventListener('click', () => {
+  if (!cameraStream || !camera.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = camera.videoWidth;
+  canvas.height = camera.videoHeight;
+  canvas.getContext('2d').drawImage(camera, 0, 0);
+  canvas.toBlob(blob => {
+    if (blob) setImage(new File([blob], 'la-cay.jpg', {type:'image/jpeg'}));
+  }, 'image/jpeg', 0.9);
+});
+
+analyzeButton.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  analyzeButton.disabled = true;
+  statusBox.classList.remove('error');
+  statusBox.textContent = 'Đang gửi ảnh đến AI Plant.id. Vui lòng chờ...';
+  const form = new FormData();
+  form.append('image', selectedFile, selectedFile.name || 'la-cay.jpg');
+
+  try {
+    const response = await fetch('/analyze-leaf', {method:'POST', body:form});
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = data.detail ? '\nChi tiết: ' + JSON.stringify(data.detail) : '';
+      throw new Error((data.error || 'Không phân tích được ảnh.') + detail);
+    }
+
+    document.getElementById('plant').textContent = data.plant || 'Chưa xác định';
+    document.getElementById('health').textContent = data.health || 'Chưa xác định';
+    document.getElementById('healthProbability').textContent = data.health_probability || '—';
+
+    const diseaseBox = document.getElementById('diseases');
+    diseaseBox.replaceChildren();
+    (data.diseases || []).forEach(item => {
+      const article = document.createElement('article');
+      article.className = 'disease';
+      const title = document.createElement('h3');
+      title.textContent = item.name + ' • ' + (item.confidence || '—');
+      const description = document.createElement('p');
+      description.textContent = item.description || 'Chưa có mô tả.';
+      const treatment = document.createElement('p');
+      treatment.textContent = 'Hướng xử lý tham khảo: ' + (item.treatment || 'Chưa có hướng xử lý cụ thể.');
+      article.append(title, description, treatment);
+      diseaseBox.append(article);
+    });
+    document.getElementById('note').textContent = data.note || '';
+    document.getElementById('results').hidden = false;
+    statusBox.textContent = '✅ AI đã phân tích xong ảnh!';
+  } catch (err) {
+    statusBox.classList.add('error');
+    statusBox.textContent = 'Không phân tích được:\n' + err.message;
+  } finally {
+    analyzeButton.disabled = !selectedFile;
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+});
+</script>
+</body>
+</html>
